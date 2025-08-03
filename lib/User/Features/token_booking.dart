@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:line_status/User/Features/service.dart';
 import 'package:line_status/User/Features/token_status.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -10,72 +11,66 @@ class TokenBookingScreen extends StatefulWidget {
 }
 
 class _TokenBookingScreenState extends State<TokenBookingScreen> {
+  final SupabaseService _tokenService = SupabaseService();
+
   String selectedService = 'License Renewal';
   DateTime selectedDate = DateTime.now();
   bool _isBooking = false;
 
   final List<String> services = [
     'License Renewal',
-    // Add more services here as needed
+    // Add more services here
   ];
 
-  // ⛏ Auto-generate token number based on service + date
-  Future<int> _generateTokenNumber(String service, DateTime date) async {
-    try {
-      final response = await Supabase.instance.client
-          .from('tokens')
-          .select()
-          .eq('service_name', service)
-          .eq('booking_date', date.toLocal().toString().split(' ')[0]);
-
-      final data = response as List;
-      return data.length + 1;
-    } catch (error) {
-      print('Token query error: $error');
-      return 1;
-    }
-  }
-
-  // 🎟 Token booking logic
   Future<void> _bookToken() async {
     setState(() => _isBooking = true);
 
-    final tokenNumber =
-        await _generateTokenNumber(selectedService, selectedDate);
-
     try {
+      final position = await _tokenService.getNextPosition(
+        selectedService,
+        selectedDate,
+      );
+      final estimatedTime = _tokenService.estimateWaitTime(position);
+
       final response = await Supabase.instance.client
           .from('tokens')
           .insert({
             'service_name': selectedService,
-            'booking_date': selectedDate.toLocal().toString().split(' ')[0],
-            'token_number': tokenNumber,
-            'status': 'booked',
+            'booking_date': selectedDate.toIso8601String(),
+            'token_number': position,
+            'status': 'waiting',
+            'position': position,
+            'estimated_time': estimatedTime,
           })
-          .select(); // 👉 fetch inserted row
+          .select();
 
-      final tokenId = response[0]['id']; // 👉 grab ID
+      final tokenId = response[0]['id'];
 
       showDialog(
         context: context,
         builder: (_) => AlertDialog(
           title: const Text('✅ Token Confirmed'),
-          content: Text(
-            'Service: $selectedService\n'
-            'Date: ${selectedDate.day}/${selectedDate.month}/${selectedDate.year}\n'
-            'Token Number: $tokenNumber',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Service: $selectedService'),
+              Text('Date: ${selectedDate.day}/${selectedDate.month}/${selectedDate.year}'),
+              Text('Token Number: $position'),
+              Text('Estimated Wait: $estimatedTime minutes'),
+            ],
           ),
           actions: [
             TextButton(
               child: const Text('Track Status'),
               onPressed: () {
-                // Navigator.pop(context); // Close dialog
-                // Navigator.push(
-                //   context,
-                //   MaterialPageRoute(
-                //       builder: (_) => TokenStatusView(userTokenId: tokenId.toString()),
-                //   ),
-                // );
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => TokenStatusView(userTokenId: tokenId),
+                  ),
+                );
               },
             ),
           ],

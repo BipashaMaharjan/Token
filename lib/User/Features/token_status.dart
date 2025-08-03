@@ -1,36 +1,141 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:line_status/User/Features/service.dart';
 import 'package:line_status/models/token.dart';
 
-class SupabaseService {
-  final SupabaseClient _client = Supabase.instance.client;
+class TokenStatusView extends StatefulWidget {
+  final int userTokenId;
 
-  Future<List<Token>> fetchTokensAhead(String userTokenId) async {
-    // Get the user's token to find its position
-    final userResponse = await _client
-        .from('tokens')
-        .select()
-        .eq('id', userTokenId)
-        .single();
+  const TokenStatusView({super.key, required this.userTokenId});
 
-    // ignore: unused_local_variable
-    final userToken = Token.fromMap(userResponse);
+  @override
+  State<TokenStatusView> createState() => _TokenStatusViewState();
+}
 
-    // Now fetch all tokens ahead of this one (e.g., lower position number)
-    final response = await _client
-        .from('tokens')
-        .select()
-        .order('position', ascending: true);
+class _TokenStatusViewState extends State<TokenStatusView> {
+  final SupabaseService _tokenService = SupabaseService();
+  Token? userToken;
+  int tokensAhead = 0;
+  bool isLoading = true;
 
-    return (response as List).map((data) => Token.fromMap(data)).toList();
+  /// Check if estimated time should be shown
+  bool shouldShowEstimatedTime(DateTime bookingDate, {int startHour = 10, int endHour = 17}) {
+    final now = DateTime.now();
+    final isSameDay = now.year == bookingDate.year &&
+        now.month == bookingDate.month &&
+        now.day == bookingDate.day;
+
+    final isWithinHours = now.hour >= startHour && now.hour < endHour;
+
+    return isSameDay && isWithinHours;
   }
 
-  Future<Token> fetchTokenById(String id) async {
-    final response = await _client
-        .from('tokens')
-        .select()
-        .eq('id', id)
-        .single();
+  Widget statusBadge(String status) {
+    Color color;
+    switch (status.toLowerCase()) {
+      case 'waiting':
+        color = Colors.orange;
+        break;
+      case 'working':
+        color = Colors.blue;
+        break;
+      case 'done':
+        color = Colors.green;
+        break;
+      default:
+        color = Colors.grey;
+    }
 
-    return Token.fromMap(response);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        status.toUpperCase(),
+        style: TextStyle(color: color, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  Future<void> _loadToken() async {
+    setState(() => isLoading = true);
+    try {
+      final token = await _tokenService.fetchTokenById(widget.userTokenId);
+      final ahead = await _tokenService.fetchTokensAhead(widget.userTokenId);
+      setState(() {
+        userToken = token;
+        tokensAhead = ahead.length;
+        isLoading = false;
+      });
+    } catch (e) {
+      print('Error fetching token: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to load token status')),
+      );
+      setState(() => isLoading = false);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadToken();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Token Status'),
+        backgroundColor: const Color(0xFF1976D2),
+      ),
+      body: isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : userToken == null
+              ? const Center(child: Text('Token not found'))
+              : Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Service: ${userToken!.serviceName}',
+                          style: const TextStyle(fontSize: 18)),
+                      const SizedBox(height: 10),
+                      Text('Token Number: ${userToken!.tokenNumber}',
+                          style: const TextStyle(fontSize: 18)),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          const Text('Status: ', style: TextStyle(fontSize: 18)),
+                          statusBadge(userToken!.status),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text('Position in Queue: ${userToken!.position}',
+                          style: const TextStyle(fontSize: 18)),
+                      const SizedBox(height: 10),
+                      Text('Tokens Ahead: $tokensAhead',
+                          style: const TextStyle(fontSize: 18)),
+                      const SizedBox(height: 10),
+                      shouldShowEstimatedTime(userToken!.bookingDate)
+                          ? Text('Estimated Wait: ${userToken!.estimatedTime} minutes',
+                              style: const TextStyle(fontSize: 18))
+                          : const Text('Estimated time will be available on your booking day during service hours',
+                              style: TextStyle(fontSize: 16, fontStyle: FontStyle.italic)),
+                      const SizedBox(height: 30),
+                      ElevatedButton.icon(
+                        onPressed: _loadToken,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Refresh Status'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF1976D2),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+    );
   }
 }
