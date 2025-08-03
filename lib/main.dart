@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:line_status/User/Features/auth_screen.dart';
 import 'package:line_status/User/Features/dashboard.dart';
 import 'package:line_status/User/Features/signup.dart';
 import 'package:line_status/User/Features/token_booking.dart';
@@ -31,7 +30,7 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Token System',
       theme: ThemeData(primarySwatch: Colors.blue),
-      home: const AuthScreen(),
+      home: const SignupScreen(),
     );
   }
 }

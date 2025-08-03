@@ -7,7 +7,7 @@ class SignupScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextEditingController phoneController = TextEditingController();
+    final TextEditingController emailController = TextEditingController();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF0F4FF),
@@ -27,12 +27,13 @@ class SignupScreen extends StatelessWidget {
             const SizedBox(height: 40),
 
             TextField(
-              controller: phoneController,
-              keyboardType: TextInputType.phone,
+              controller: emailController,
+              keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
-                labelText: 'Phone Number',
+                labelText: 'Email Address',
+                hintText: 'e.g. bipasha@example.com',
                 border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.phone),
+                prefixIcon: Icon(Icons.email),
               ),
             ),
             const SizedBox(height: 20),
@@ -41,34 +42,26 @@ class SignupScreen extends StatelessWidget {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: () async {
-                  final phone = phoneController.text.trim();
+                  final email = emailController.text.trim();
 
-                  if (phone.isEmpty || phone.length != 10 || !RegExp(r'^[0-9]+$').hasMatch(phone)) {
+                  if (email.isEmpty || !RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(email)) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Please enter a valid 10-digit phone number'),
-                      ),
+                      const SnackBar(content: Text('Please enter a valid email address')),
                     );
                     return;
                   }
 
-                  final fullPhone = '+977$phone';
-
                   try {
-                    await Supabase.instance.client.auth.signInWithOtp(
-                      phone: fullPhone,
-                    );
+                    await Supabase.instance.client.auth.signInWithOtp(email: email);
 
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('OTP sent. Please check your phone.'),
-                      ),
+                      const SnackBar(content: Text('OTP sent to your email')),
                     );
 
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => OtpScreen(phone: fullPhone),
+                        builder: (_) => OtpScreen(email: email),
                       ),
                     );
                   } catch (e) {

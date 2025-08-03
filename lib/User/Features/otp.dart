@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:line_status/User/Features/complete_profile.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class OtpScreen extends StatefulWidget {
-  final String phone;
-  const OtpScreen({super.key, required this.phone});
+  final String email;
+  const OtpScreen({super.key, required this.email});
 
   @override
   State<OtpScreen> createState() => _OtpScreenState();
@@ -11,10 +12,73 @@ class OtpScreen extends StatefulWidget {
 
 class _OtpScreenState extends State<OtpScreen> {
   final TextEditingController otpController = TextEditingController();
+  bool isLoading = false;
+
+  Future<void> _verifyOtp() async {
+    final otp = otpController.text.trim();
+
+    if (otp.length != 6 || !RegExp(r'^[0-9]+$').hasMatch(otp)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid 6-digit OTP')),
+      );
+      return;
+    }
+
+    setState(() => isLoading = true);
+
+    try {
+      final AuthResponse response = await Supabase.instance.client.auth.verifyOTP(
+        type: OtpType.email,
+        email: widget.email,
+        token: otp,
+      );
+
+      if (response.session != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('OTP verified successfully')),
+        );
+
+        Navigator.pushReplacement(context, MaterialPageRoute(
+          builder: (_) => CompleteProfileScreen(email: widget.email),
+        ));
+      } else {
+        throw Exception('Session is null');
+      }
+    } catch (error) {
+      print('OTP verification error: $error');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Invalid OTP or verification failed')),
+      );
+    } finally {
+      setState(() => isLoading = false);
+    }
+  }
+
+  Future<void> _resendOtp() async {
+    setState(() => isLoading = true);
+
+    try {
+      await Supabase.instance.client.auth.signInWithOtp(
+        email: widget.email,
+        shouldCreateUser: true, // ✅ Forces OTP instead of magic link
+      );
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('OTP resent to email')),
+      );
+    } catch (error) {
+      print('OTP resend error: $error');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to resend OTP')),
+      );
+    } finally {
+      setState(() => isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final String phone = widget.phone;
+    final String email = widget.email;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF0F4FF),
@@ -33,7 +97,7 @@ class _OtpScreenState extends State<OtpScreen> {
             ),
             const SizedBox(height: 20),
             Text(
-              'OTP sent to $phone',
+              'OTP sent to $email',
               style: const TextStyle(fontSize: 16),
             ),
             const SizedBox(height: 40),
@@ -53,65 +117,21 @@ class _OtpScreenState extends State<OtpScreen> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () async {
-                  final otp = otpController.text.trim();
-
-                  if (otp.length != 6 || !RegExp(r'^[0-9]+$').hasMatch(otp)) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Please enter a valid 6-digit OTP')),
-                    );
-                    return;
-                  }
-
-                  try {
-                    // ignore: unused_local_variable
-                    final response = await Supabase.instance.client.auth.verifyOTP(
-                      type: OtpType.sms,
-                      phone: phone,
-                      token: otp,
-                    );
-
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('OTP verified successfully')),
-                    );
-
-                    // TODO: Navigate to next screen
-                    // Navigator.pushReplacement(context, MaterialPageRoute(
-                    //   builder: (_) => CompleteProfileScreen(phone: phone),
-                    // ));
-                  } catch (error) {
-                    print('OTP verification error: $error');
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Invalid OTP or verification failed')),
-                    );
-                  }
-                },
+                onPressed: isLoading ? null : _verifyOtp,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF1976D2),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
-                child: const Text('Verify'),
+                child: isLoading
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text('Verify'),
               ),
             ),
             const SizedBox(height: 20),
 
             Center(
               child: TextButton(
-                onPressed: () async {
-                  try {
-                    await Supabase.instance.client.auth.signInWithOtp(
-                      phone: phone,
-                    );
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('OTP resent')),
-                    );
-                  } catch (error) {
-                    print('OTP resend error: $error');
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Failed to resend OTP')),
-                    );
-                  }
-                },
+                onPressed: isLoading ? null : _resendOtp,
                 child: const Text(
                   'Resend OTP',
                   style: TextStyle(color: Color(0xFF0D47A1)),

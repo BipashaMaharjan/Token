@@ -1,15 +1,56 @@
 import 'package:flutter/material.dart';
-import 'package:line_status/User/Features/dashboard.dart';
-import 'package:line_status/User/Features/signup.dart';
+import 'package:line_status/User/Features/otp.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final TextEditingController phoneController = TextEditingController();
-    final TextEditingController passwordController = TextEditingController();
+  State<LoginScreen> createState() => _LoginScreenState();
+}
 
+class _LoginScreenState extends State<LoginScreen> {
+  final TextEditingController emailController = TextEditingController();
+  bool isLoading = false;
+
+  Future<void> _sendOtp() async {
+    final email = emailController.text.trim();
+
+    if (email.isEmpty || !email.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid email')),
+      );
+      return;
+    }
+
+    setState(() => isLoading = true);
+
+    try {
+      await Supabase.instance.client.auth.signInWithOtp(
+        email: email,
+        shouldCreateUser: true, // ✅ Forces OTP instead of magic link
+      );
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('OTP sent to your email')),
+      );
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => OtpScreen(email: email)),
+      );
+    } catch (error) {
+      print('OTP send error: $error');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to send OTP: $error')),
+      );
+    } finally {
+      setState(() => isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF0F4FF),
       body: Padding(
@@ -25,106 +66,32 @@ class LoginScreen extends StatelessWidget {
                 color: Color(0xFF0D47A1),
               ),
             ),
-
             const SizedBox(height: 40),
 
-            // Phone Number Field
+            // Email Field
             TextField(
-              controller: phoneController,
-              keyboardType: TextInputType.phone,
+              controller: emailController,
+              keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
-                labelText: 'Phone Number',
+                labelText: 'Email Address',
                 border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.phone),
+                prefixIcon: Icon(Icons.email),
               ),
             ),
-
             const SizedBox(height: 20),
 
-            // Password Field
-            TextField(
-              controller: passwordController,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Password',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.lock),
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Login Button
+            // Send OTP Button
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () {
-                   Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const UserDashboard()),
-                  );
-                  // TODO: Verify credentials with backend or Supabase
-                },
+                onPressed: isLoading ? null : _sendOtp,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF1976D2),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
-                child: const Text('Login'),
-              ),
-            ),
-
-            const SizedBox(height: 30),
-
-            // Or Divider
-            Row(
-              children: const [
-                Expanded(child: Divider(thickness: 1)),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10),
-                  child: Text('or'),
-                ),
-                Expanded(child: Divider(thickness: 1)),
-              ],
-            ),
-
-            const SizedBox(height: 30),
-
-            // Google Login Button
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () {
-                  // TODO: Trigger Google login logic
-                },
-                icon: const Icon(Icons.login),
-                label: const Text('Continue with Google'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  side: const BorderSide(color: Color(0xFF0D47A1)),
-                  foregroundColor: const Color(0xFF0D47A1),
-                ),
-              ),
-            ),
-
-            const Spacer(),
-
-            // Sign-Up Redirect
-            Center(
-              child: GestureDetector(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const SignupScreen()),
-                  );
-                },
-                child: const Text(
-                  "Don't have an account? Sign up",
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Color(0xFF1976D2),
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
+                child: isLoading
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text('Send OTP'),
               ),
             ),
           ],
