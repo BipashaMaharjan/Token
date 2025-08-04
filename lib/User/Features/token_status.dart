@@ -17,15 +17,12 @@ class _TokenStatusViewState extends State<TokenStatusView> {
   int tokensAhead = 0;
   bool isLoading = true;
 
-  /// Check if estimated time should be shown
   bool shouldShowEstimatedTime(DateTime bookingDate, {int startHour = 10, int endHour = 17}) {
     final now = DateTime.now();
     final isSameDay = now.year == bookingDate.year &&
         now.month == bookingDate.month &&
         now.day == bookingDate.day;
-
     final isWithinHours = now.hour >= startHour && now.hour < endHour;
-
     return isSameDay && isWithinHours;
   }
 
@@ -121,7 +118,8 @@ class _TokenStatusViewState extends State<TokenStatusView> {
                       shouldShowEstimatedTime(userToken!.bookingDate)
                           ? Text('Estimated Wait: ${userToken!.estimatedTime} minutes',
                               style: const TextStyle(fontSize: 18))
-                          : const Text('Estimated time will be available on your booking day during service hours',
+                          : const Text(
+                              'Estimated time will be available on your booking day during service hours',
                               style: TextStyle(fontSize: 16, fontStyle: FontStyle.italic)),
                       const SizedBox(height: 30),
                       ElevatedButton.icon(

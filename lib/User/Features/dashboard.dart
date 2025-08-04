@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:line_status/User/Features/service.dart';
 import 'package:line_status/User/Features/show_token.dart';
 import 'package:line_status/User/Features/token_booking.dart';
-import 'package:line_status/User/Features/token_status.dart';
 import 'package:line_status/models/token.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 

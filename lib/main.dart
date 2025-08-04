@@ -31,8 +31,8 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Token System',
       theme: ThemeData(primarySwatch: Colors.blue),
-      home: const UserDashboard(),
-    );
+      home: const WelcomeScreen(),
+    );s
   }
 }
 
