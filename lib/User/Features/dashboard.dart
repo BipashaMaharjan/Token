@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:line_status/User/Features/service.dart';
+import 'package:line_status/services/token_service.dart';
 import 'package:line_status/User/Features/show_token.dart';
 import 'package:line_status/User/Features/token_booking.dart';
 import 'package:line_status/models/token.dart';
@@ -13,7 +13,7 @@ class UserDashboard extends StatefulWidget {
 }
 
 class _UserDashboardState extends State<UserDashboard> {
-  final SupabaseService _supabaseService = SupabaseService();
+  final TokenService _tokenService = TokenService();
   Token? userToken;
   List<Token> tokensAhead = [];
   bool isLoading = true;
@@ -40,12 +40,12 @@ class _UserDashboardState extends State<UserDashboard> {
 
       final latestToken = Token.fromMap(response);
 
-      // Fetch tokens ahead
-final ahead = await _supabaseService.fetchTokensAhead(latestToken.id);
+      // Fetch tokens ahead count in same stage/room
+      final aheadCount = await _tokenService.getTokensAheadCount(latestToken);
 
       setState(() {
         userToken = latestToken;
-        tokensAhead = ahead;
+        tokensAhead = List.generate(aheadCount, (index) => latestToken);
         isLoading = false;
       });
     } catch (e) {
@@ -121,14 +121,7 @@ final ahead = await _supabaseService.fetchTokensAhead(latestToken.id);
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Welcome to Line ko Status!',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0D47A1),
-                    ),
-                  ),
+                  const Text('Welcome to Line ko Status!', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF0D47A1))),
                   const SizedBox(height: 10),
                   const Text(
                     'Manage your driving license token bookings easily.',
@@ -150,12 +143,14 @@ final ahead = await _supabaseService.fetchTokensAhead(latestToken.id);
                             const Text('Your Latest Token', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                             const SizedBox(height: 8),
                             Text('Token Number: ${userToken!.tokenNumber}', style: const TextStyle(fontSize: 16)),
-                            Text('Service: ${userToken!.serviceName}', style: const TextStyle(fontSize: 16)),
+                            if (userToken!.serviceName != null)
+                              Text('Service: ${userToken!.serviceName}', style: const TextStyle(fontSize: 16)),
                             Text('Status: ${userToken!.status}', style: TextStyle(
                               fontSize: 16,
                               color: userToken!.status == 'active' ? Colors.green : Colors.orange,
                             )),
-                            Text('Date: ${userToken!.bookingDate.toLocal().toString().split(' ')[0]}', style: const TextStyle(fontSize: 16)),
+                            if (userToken!.bookingDate != null)
+                              Text('Date: ${userToken!.bookingDate!.toLocal().toString().split(' ')[0]}', style: const TextStyle(fontSize: 16)),
                             const SizedBox(height: 10),
                             Text('Queue Position: ${tokensAhead.length + 1}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                           ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:line_status/User/Features/dashboard.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:line_status/User/Features/signup.dart';
+import 'package:line_status/services/auth_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -12,6 +13,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
+  final AuthService _authService = AuthService();
   bool isLoading = false;
 
   Future<void> _login() async {
@@ -28,25 +30,28 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => isLoading = true);
 
     try {
-      final response = await Supabase.instance.client.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
+      final response = await _authService.signInWithPassword(email, password);
 
       if (response.session != null) {
+        // Check user role to redirect to appropriate dashboard
+        final isStaff = await _authService.isStaff();
+        
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Login successful')),
         );
 
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const UserDashboard()),
-        );
+        if (isStaff) {
+          Navigator.pushReplacementNamed(context, '/staff/dashboard');
+        } else {
+          Navigator.pushReplacementNamed(context, '/user/dashboard');
+        }
       } else {
         throw Exception('Invalid credentials');
       }
     } catch (error) {
       print('Login error: $error');
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Login failed: ${error.toString()}')),
       );
@@ -121,18 +126,31 @@ class _LoginScreenState extends State<LoginScreen> {
             Center(
               child: GestureDetector(
                 onTap: () {
-                  Navigator.pushNamed(context, '/forgot-password');
+                            Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const SignupScreen()),
+                          );
+
                 },
-                child: const Text(
-                  'Forgot Password?',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Color(0xFF0D47A1),
-                    decoration: TextDecoration.underline,
+                child: const Text.rich(
+                  TextSpan(
+                    text: "Don't have an account? ",
+                    style: TextStyle(fontSize: 14, color: Colors.black87),
+                    children: [
+                      TextSpan(
+                        text: 'Sign Up',
+                        style: TextStyle(
+                          color: Color(0xFF0D47A1),
+                          decoration: TextDecoration.underline,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
+
           ],
         ),
       ),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:line_status/User/Features/complete_profile.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:line_status/services/auth_service.dart';
 
 class OtpScreen extends StatefulWidget {
   final String email;
@@ -12,6 +12,7 @@ class OtpScreen extends StatefulWidget {
 
 class _OtpScreenState extends State<OtpScreen> {
   final TextEditingController otpController = TextEditingController();
+  final AuthService _authService = AuthService();
   bool isLoading = false;
 
   Future<void> _verifyOtp() async {
@@ -27,13 +28,10 @@ class _OtpScreenState extends State<OtpScreen> {
     setState(() => isLoading = true);
 
     try {
-      final AuthResponse response = await Supabase.instance.client.auth.verifyOTP(
-        type: OtpType.email,
-        email: widget.email,
-        token: otp,
-      );
+      final response = await _authService.verifyOtp(widget.email, otp);
 
       if (response.session != null) {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('OTP verified successfully')),
         );
@@ -46,6 +44,7 @@ class _OtpScreenState extends State<OtpScreen> {
       }
     } catch (error) {
       print('OTP verification error: $error');
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Invalid OTP or verification failed')),
       );
@@ -58,16 +57,15 @@ class _OtpScreenState extends State<OtpScreen> {
     setState(() => isLoading = true);
 
     try {
-      await Supabase.instance.client.auth.signInWithOtp(
-        email: widget.email,
-        shouldCreateUser: true, // ✅ Forces OTP instead of magic link
-      );
+      await _authService.signUpWithOtp(widget.email);
 
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('OTP resent to email')),
       );
     } catch (error) {
       print('OTP resend error: $error');
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Failed to resend OTP')),
       );

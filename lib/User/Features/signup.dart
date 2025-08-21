@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:line_status/User/Features/otp.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:line_status/services/auth_service.dart';
 
-class SignupScreen extends StatelessWidget {
+class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
 
   @override
+  State<SignupScreen> createState() => _SignupScreenState();
+}
+
+class _SignupScreenState extends State<SignupScreen> {
+  final TextEditingController emailController = TextEditingController();
+  final AuthService authService = AuthService();
+
+  @override
   Widget build(BuildContext context) {
-    final TextEditingController emailController = TextEditingController();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF0F4FF),
@@ -52,22 +59,38 @@ class SignupScreen extends StatelessWidget {
                   }
 
                   try {
-                    await Supabase.instance.client.auth.signInWithOtp(email: email);
+                    await authService.signUpWithOtp(email);
 
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('OTP sent to your email')),
-                    );
+                    // Use local functions to handle UI updates after async operations
+                    void showSuccessSnackbar() {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('OTP sent to your email')),
+                      );
+                    }
 
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => OtpScreen(email: email),
-                      ),
-                    );
+                    void navigateToOtpScreen() {
+                      if (!mounted) return;
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => OtpScreen(email: email),
+                        ),
+                      );
+                    }
+
+                    showSuccessSnackbar();
+                    navigateToOtpScreen();
                   } catch (e) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Error sending OTP: $e')),
-                    );
+                    // Use local function to show error message
+                    void showErrorSnackbar() {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Error sending OTP: $e')),
+                      );
+                    }
+                    
+                    showErrorSnackbar();
                   }
                 },
                 style: ElevatedButton.styleFrom(
@@ -75,44 +98,6 @@ class SignupScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 child: const Text('Send OTP'),
-              ),
-            ),
-            const SizedBox(height: 30),
-
-            Row(
-              children: const [
-                Expanded(child: Divider(thickness: 1)),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10),
-                  child: Text('or'),
-                ),
-                Expanded(child: Divider(thickness: 1)),
-              ],
-            ),
-            const SizedBox(height: 30),
-
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  try {
-                    await Supabase.instance.client.auth.signInWithOAuth(
-                      OAuthProvider.google,
-                      redirectTo: 'com.bipasha.linekostatus://login-callback',
-                    );
-                  } catch (e) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Google login failed: $e')),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.person_add),
-                label: const Text('Sign up with Google'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  side: const BorderSide(color: Color(0xFF0D47A1)),
-                  foregroundColor: const Color(0xFF0D47A1),
-                ),
               ),
             ),
             const Spacer(),

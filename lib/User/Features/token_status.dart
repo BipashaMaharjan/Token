@@ -45,7 +45,7 @@ class _TokenStatusViewState extends State<TokenStatusView> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.2),
+        color: color.withAlpha(51), // 0.2 * 255 = 51
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
@@ -60,16 +60,25 @@ class _TokenStatusViewState extends State<TokenStatusView> {
     try {
       final token = await _tokenService.fetchTokenById(widget.userTokenId);
       final ahead = await _tokenService.fetchTokensAhead(widget.userTokenId);
+      
+      if (!mounted) return;
       setState(() {
         userToken = token;
         tokensAhead = ahead.length;
         isLoading = false;
       });
     } catch (e) {
-      print('Error fetching token: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to load token status')),
-      );
+      // Use a local function to show error message
+      void showErrorMessage() {
+        print('Error fetching token: $e');
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to load token status')),
+        );
+      }
+      
+      showErrorMessage();
+      if (!mounted) return;
       setState(() => isLoading = false);
     }
   }

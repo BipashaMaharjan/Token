@@ -19,11 +19,7 @@ class SupabaseService {
         .eq('booking_date', formattedDate)
         .eq('status', 'waiting');
 
-    if (response is List) {
-      return response.length + 1;
-    } else {
-      return 1;
-    }
+    return response.length + 1;
   }
 
   int estimateWaitTime(int position, {int averageTimePerToken = 5}) {
@@ -37,7 +33,7 @@ class SupabaseService {
         .eq('id', id)
         .single();
 
-    if (response == null) throw Exception('Token not found');
+    if (response.isEmpty) throw Exception('Token not found');
 
     return Token.fromMap(response);
   }
@@ -49,7 +45,7 @@ class SupabaseService {
         .eq('id', userTokenId)
         .single();
 
-    if (userResponse == null || userResponse['position'] == null) {
+    if (userResponse.isEmpty || userResponse['position'] == null) {
       throw Exception('User token or position not found');
     }
 
@@ -62,11 +58,7 @@ class SupabaseService {
         .lt('position', userPosition)
         .order('position', ascending: true);
 
-    if (response is List) {
-      return response.map((data) => Token.fromMap(data)).toList();
-    } else {
-      return [];
-    }
+    return response.map((data) => Token.fromMap(data)).toList();
   }
 
   Future<List<Token>> fetchTokensForService(String serviceName, DateTime date) async {
@@ -78,11 +70,7 @@ class SupabaseService {
         .eq('booking_date', formattedDate)
         .order('position', ascending: true);
 
-    if (response is List) {
-      return response.map((data) => Token.fromMap(data)).toList();
-    } else {
-      return [];
-    }
+    return response.map((data) => Token.fromMap(data)).toList();
   }
 
   bool shouldShowEstimatedTime(DateTime bookingDate, {int startHour = 10, int endHour = 17}) {
