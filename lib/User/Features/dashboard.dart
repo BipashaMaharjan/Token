@@ -5,6 +5,7 @@ import 'package:line_status/User/Features/show_token.dart';
 import 'package:line_status/models/token.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:line_status/User/Features/token_statuspage.dart';
+import 'package:line_status/User/Features/profile_screen.dart';
 
 class UserDashboard extends StatefulWidget {
   const UserDashboard({super.key});
@@ -23,6 +24,10 @@ class _UserDashboardState extends State<UserDashboard> {
   void initState() {
     super.initState();
     _loadTokenAndQueue();
+    // Test database connection
+    _tokenService.testDatabaseConnection();
+    // Debug database content
+    _tokenService.debugDatabaseContent();
   }
 
   Future<void> _loadTokenAndQueue() async {
@@ -35,23 +40,43 @@ class _UserDashboardState extends State<UserDashboard> {
           .from('tokens')
           .select()
           .eq('user_id', user.id)
-          .order('booking_date', ascending: false)
+          .order('created_at', ascending: false)
           .limit(1)
-          .single();
+          .maybeSingle();
 
-      final latestToken = Token.fromMap(response);
+      if (response != null) {
+        final latestToken = Token.fromMap(response);
 
-      // Fetch tokens ahead count in same stage/room
-      final aheadCount = await _tokenService.getTokensAheadCount(latestToken);
-
-      setState(() {
-        userToken = latestToken;
-        tokensAhead = List.generate(aheadCount, (index) => latestToken);
-        isLoading = false;
-      });
+        // Fetch tokens ahead count in same stage/room
+        try {
+          final aheadCount = await _tokenService.getTokensAheadCount(latestToken);
+          setState(() {
+            userToken = latestToken;
+            tokensAhead = List.generate(aheadCount, (index) => latestToken);
+            isLoading = false;
+          });
+        } catch (e) {
+          print('Error getting tokens ahead count: $e');
+          setState(() {
+            userToken = latestToken;
+            tokensAhead = []; // Set to empty if we can't get count
+            isLoading = false;
+          });
+        }
+      } else {
+        setState(() {
+          userToken = null;
+          tokensAhead = [];
+          isLoading = false;
+        });
+      }
     } catch (e) {
       print('Error loading token: $e');
-      setState(() => isLoading = false);
+      setState(() {
+        userToken = null;
+        tokensAhead = [];
+        isLoading = false;
+      });
     }
   }
 
@@ -94,14 +119,20 @@ class _UserDashboardState extends State<UserDashboard> {
               leading: const Icon(Icons.history),
               title: const Text('Booking History'),
               onTap: () {
-                Navigator.pushNamed(context, '/history');
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ShowTokensScreen()),
+                );
               },
             ),
             ListTile(
               leading: const Icon(Icons.person),
               title: const Text('Profile'),
               onTap: () {
-                Navigator.pushNamed(context, '/profile');
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                );
               },
             ),
             ListTile(
@@ -339,7 +370,10 @@ class _UserDashboardState extends State<UserDashboard> {
                           label: 'History',
                           color: Colors.blue,
                           onTap: () {
-                            Navigator.pushNamed(context, '/history');
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const ShowTokensScreen()),
+                            );
                           },
                         ),
                         _dashboardCard(
@@ -347,7 +381,10 @@ class _UserDashboardState extends State<UserDashboard> {
                           label: 'Profile',
                           color: Colors.purple,
                           onTap: () {
-                            Navigator.pushNamed(context, '/profile');
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                            );
                           },
                         ),
                       ],

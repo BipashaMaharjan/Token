@@ -53,38 +53,119 @@ class TokenService {
     }
   }
 
+  // Simple test method to check database connectivity
+  Future<bool> testDatabaseConnection() async {
+    try {
+      print('=== TESTING DATABASE CONNECTION ===');
+      
+      // Test 1: Check if we can read from services
+      final services = await _supabase.from('services').select('id, name').limit(1);
+      print('✅ Services table accessible: ${services.length} rows');
+      
+      // Test 2: Check if we can read from stages
+      final stages = await _supabase.from('stages').select('id, name, service_id').limit(1);
+      print('✅ Stages table accessible: ${stages.length} rows');
+      
+      // Test 3: Check if we can read from rooms
+      final rooms = await _supabase.from('rooms').select('id, name, service_id').limit(1);
+      print('✅ Rooms table accessible: ${rooms.length} rows');
+      
+      print('=== DATABASE CONNECTION TEST PASSED ===');
+      return true;
+    } catch (e) {
+      print('=== DATABASE CONNECTION TEST FAILED ===');
+      print('Error: $e');
+      return false;
+    }
+  }
+
+  // Debug method to check database content
+  Future<void> debugDatabaseContent() async {
+    try {
+      print('=== DEBUGGING DATABASE CONTENT ===');
+      
+      // Check services
+      final services = await _supabase.from('services').select();
+      print('Services: $services');
+      
+      // Check stages
+      final stages = await _supabase.from('stages').select();
+      print('Stages: $stages');
+      
+      // Check rooms
+      final rooms = await _supabase.from('rooms').select();
+      print('Rooms: $rooms');
+      
+      print('=== END DEBUG ===');
+    } catch (e) {
+      print('Debug error: $e');
+    }
+  }
+
   // Get first stage for a service
   Future<Stage> getFirstStageForService(int serviceId) async {
     try {
-      final response = await _supabase
+      print('Looking for stages for service ID: $serviceId');
+      
+      // First, let's see what stages exist
+      final allStages = await _supabase
           .from('stages')
           .select()
-          .eq('service_id', serviceId)
-          .order('stage_number')
-          .limit(1)
-          .single();
-
-      return Stage.fromJson(response);
+          .order('stage_number');
+      
+      print('All stages in database: $allStages');
+      
+      // Filter stages for this service
+      final serviceStages = allStages.where((stage) => stage['service_id'] == serviceId).toList();
+      print('Stages for service $serviceId: $serviceStages');
+      
+      if (serviceStages.isEmpty) {
+        throw Exception('No stages found for service ID: $serviceId');
+      }
+      
+      // Get the first stage (lowest stage_number)
+      final firstStage = serviceStages.reduce((a, b) => 
+          (a['stage_number'] as int) < (b['stage_number'] as int) ? a : b);
+      
+      print('Selected first stage: $firstStage');
+      return Stage.fromJson(firstStage);
+      
     } catch (error) {
       print('Error getting first stage: $error');
-      throw Exception('Failed to get first stage');
+      throw Exception('Failed to get first stage: $error');
     }
   }
 
   // Book a new token
   Future<Token> bookToken(String userId, int serviceId, int roomId) async {
     try {
+      print('=== BOOKING TOKEN DEBUG ===');
+      print('User ID: $userId');
+      print('Service ID: $serviceId');
+      print('Room ID: $roomId');
+      
       // Get the first stage for this service
+      print('Getting first stage for service...');
       final firstStage = await getFirstStageForService(serviceId);
-      // Get service to capture name (optional convenience field)
+      print('First stage: ${firstStage.id}');
+      
+      // Get service to capture name
+      print('Getting service details...');
       final serviceResp = await _supabase
           .from('services')
           .select()
           .eq('id', serviceId)
-          .single();
+          .maybeSingle();
+      
+      if (serviceResp == null) {
+        throw Exception('Service with ID $serviceId not found');
+      }
+      
       final String serviceName = (serviceResp['name'] ?? '') as String;
+      print('Service name: $serviceName');
 
-      // Get the next token number for today (max + 1)
+      // Get the next token number for today
+      print('Calculating token number...');
       final dateStr = DateTime.now().toIso8601String().split('T')[0];
       final maxResp = await _supabase
           .from('tokens')
@@ -94,9 +175,12 @@ class TokenService {
           .order('token_number', ascending: false)
           .limit(1)
           .maybeSingle();
+      
       final int tokenNumber = (maxResp != null ? (maxResp['token_number'] as int? ?? 0) : 0) + 1;
+      print('Token number: $tokenNumber');
 
       // Create the token
+      print('Creating token data...');
       final tokenData = {
         'user_id': userId,
         'service_id': serviceId,
@@ -106,7 +190,11 @@ class TokenService {
         'token_number': tokenNumber,
         'status': 'waiting',
         'completed_stages': [],
+        'booking_date': dateStr,
       };
+      
+      print('Token data: $tokenData');
+      print('Inserting into database...');
 
       final response = await _supabase
           .from('tokens')
@@ -114,10 +202,16 @@ class TokenService {
           .select()
           .single();
 
+      print('Token created successfully: $response');
+      print('=== END BOOKING DEBUG ===');
+      
       return Token.fromMap(response);
     } catch (error) {
-      print('Error booking token: $error');
-      throw Exception('Failed to book token');
+      print('=== BOOKING ERROR ===');
+      print('Error type: ${error.runtimeType}');
+      print('Error message: $error');
+      print('=== END ERROR ===');
+      throw Exception('Failed to book token: $error');
     }
   }
 
@@ -241,16 +335,20 @@ class TokenService {
   // Get number of tokens ahead in the same stage/room
   Future<int> getTokensAheadCount(Token token) async {
     try {
-      if (token.currentStageId == null || token.currentRoomId == null) return 0;
+      if (token.currentStageId == null || token.currentRoomId == null || token.tokenNumber == null) return 0;
+      
       final int currentStageId = token.currentStageId!;
       final int currentRoomId = token.currentRoomId!;
+      final int currentTokenNumber = token.tokenNumber!;
+      
       final response = await _supabase
           .from('tokens')
           .select('id')
           .eq('current_stage_id', currentStageId)
           .eq('current_room_id', currentRoomId)
           .eq('status', 'waiting')
-          .lt('token_number', token.tokenNumber);
+          .lt('token_number', currentTokenNumber);
+      
       return (response as List).length;
     } catch (error) {
       print('Error getting tokens ahead: $error');
