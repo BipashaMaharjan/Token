@@ -124,7 +124,7 @@ class _TokenStatusViewState extends State<TokenStatusView> {
                       Text('Tokens Ahead: $tokensAhead',
                           style: const TextStyle(fontSize: 18)),
                       const SizedBox(height: 10),
-                      shouldShowEstimatedTime(userToken!.bookingDate)
+                      shouldShowEstimatedTime(userToken!.bookingDate ?? DateTime.now())
                           ? Text('Estimated Wait: ${userToken!.estimatedTime} minutes',
                               style: const TextStyle(fontSize: 18))
                           : const Text(

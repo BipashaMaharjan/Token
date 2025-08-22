@@ -90,6 +90,17 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       // If staff, create automatic assignment
       if (_selectedRole == 'staff') {
         try {
+          // Show loading message for staff assignment
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Setting up staff dashboard...'),
+                backgroundColor: Colors.blue,
+                duration: Duration(seconds: 2),
+              ),
+            );
+          }
+          
           await _staffService.createStaffAssignment(user.id);
           print('Staff assignment created for user: ${user.id}');
         } catch (error) {
@@ -98,17 +109,27 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         }
       }
 
-      // Optional: route staff to staff dashboard
+      // Show success message and redirect to login for all users
       if (!mounted) return;
-      if (_selectedRole == 'staff') {
-        Navigator.pushReplacementNamed(context, '/staff/dashboard');
-        return;
-      }
-
+      
+      String successMessage = _selectedRole == 'staff' 
+          ? 'Staff account created successfully! 🎉\nPlease login to access your staff dashboard.'
+          : 'User account created successfully! 🎉\nPlease login to start booking tokens.';
+      
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Account created successfully!')),
+        SnackBar(
+          content: Text(
+            successMessage,
+            style: const TextStyle(fontSize: 14),
+          ),
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 5),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
       );
 
+      // All users (including staff) go to login page first
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const LoginScreen()),

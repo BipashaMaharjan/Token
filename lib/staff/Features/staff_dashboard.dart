@@ -24,12 +24,14 @@ class _StaffDashboardState extends State<StaffDashboard> {
   bool _isLoading = true;
   String? _errorMessage;
   String? _staffId;
+  bool _operationStarted = false;
 
   @override
   void initState() {
     super.initState();
     _loadStaffAssignment();
     _setupTokenSubscription();
+    _checkOperationStatus();
   }
 
   Future<void> _loadStaffAssignment() async {
@@ -62,6 +64,26 @@ class _StaffDashboardState extends State<StaffDashboard> {
     }
   }
 
+  Future<void> _checkOperationStatus() async {
+    if (_currentRoom == null) return;
+    
+    try {
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final response = await Supabase.instance.client
+          .from('operations')
+          .select('started')
+          .eq('room_id', _currentRoom!.id)
+          .eq('date', today)
+          .maybeSingle();
+
+      setState(() {
+        _operationStarted = response?['started'] ?? false;
+      });
+    } catch (e) {
+      print('Error checking operation status: $e');
+    }
+  }
+
   Future<void> _loadTokens() async {
     if (_currentRoom == null || _currentStage == null || _staffId == null) return;
 
@@ -81,6 +103,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
       setState(() {
         _pendingTokens = pendingTokens;
         _completedTokens = completedTokens;
+        _isLoading = false;
       });
     } catch (error) {
       print('Error loading tokens: $error');
@@ -88,6 +111,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Failed to load tokens')),
       );
+      setState(() => _isLoading = false);
     }
   }
 
@@ -120,7 +144,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Token processed successfully')),
+        const SnackBar(
+          content: Text('Token processed successfully'),
+          backgroundColor: Colors.green,
+        ),
       );
 
       // Refresh token list
@@ -129,7 +156,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
       print('Error processing token: $error');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to process token')),
+        SnackBar(
+          content: Text('Failed to process token: $error'),
+          backgroundColor: Colors.red,
+        ),
       );
     } finally {
       setState(() => _isLoading = false);
@@ -153,7 +183,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Token rejected')),
+        const SnackBar(
+          content: Text('Token rejected'),
+          backgroundColor: Colors.orange,
+        ),
       );
 
       // Refresh token list
@@ -162,7 +195,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
       print('Error rejecting token: $error');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to reject token')),
+        SnackBar(
+          content: Text('Failed to reject token: $error'),
+          backgroundColor: Colors.red,
+        ),
       );
     } finally {
       if (mounted) {
@@ -198,7 +234,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Token transferred')),
+        const SnackBar(
+          content: Text('Token transferred successfully'),
+          backgroundColor: Colors.blue,
+        ),
       );
 
       // Refresh token list
@@ -207,49 +246,71 @@ class _StaffDashboardState extends State<StaffDashboard> {
       print('Error transferring token: $error');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to transfer token')),
+        SnackBar(
+          content: Text('Failed to transfer token: $error'),
+          backgroundColor: Colors.red,
+        ),
       );
     } finally {
-      setState(() => _isLoading = false);
-    }
-  }
-
-  Future<void> _signOut() async {
-    try {
-      await _authService.signOut();
-      if (!mounted) return;
-      Navigator.pushReplacementNamed(context, '/login');
-    } catch (error) {
-      print('Sign out error: $error');
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to sign out')),
-      );
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+    if (_isLoading && _currentRoom == null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Staff Dashboard'),
+          backgroundColor: const Color(0xFF1976D2),
+          foregroundColor: Colors.white,
+        ),
+        body: const Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Loading staff assignment...'),
+            ],
+          ),
+        ),
       );
     }
 
     if (_errorMessage != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Staff Dashboard')),
+        appBar: AppBar(
+          title: const Text('Staff Dashboard'),
+          backgroundColor: const Color(0xFF1976D2),
+          foregroundColor: Colors.white,
+        ),
         body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(_errorMessage!),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: _signOut,
-                child: const Text('Sign Out'),
-              ),
-            ],
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.error_outline,
+                  size: 64,
+                  color: Colors.red.shade400,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  _errorMessage!,
+                  style: const TextStyle(fontSize: 18),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: _loadStaffAssignment,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -259,132 +320,405 @@ class _StaffDashboardState extends State<StaffDashboard> {
       appBar: AppBar(
         title: const Text('Staff Dashboard'),
         backgroundColor: const Color(0xFF1976D2),
+        foregroundColor: Colors.white,
+        elevation: 0,
         actions: [
-          IconButton(onPressed: _signOut, icon: const Icon(Icons.logout)),
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: () async {
+              await _authService.signOut();
+              if (!mounted) return;
+              Navigator.pushReplacementNamed(context, '/');
+            },
+            tooltip: 'Logout',
+          ),
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Assignment info
-          Container(
-            padding: const EdgeInsets.all(16),
-            color: Colors.blue.shade50,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Room: ${_currentRoom?.name ?? 'Unknown'}',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF1976D2), Color(0xFFF0F4FF)],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // 📊 Header Section with Stats
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.1),
+                      blurRadius: 10,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'Stage: ${_currentStage?.name ?? 'Unknown'}',
-                  style: const TextStyle(fontSize: 16),
-                ),
-                const SizedBox(height: 12),
-                if (_currentRoom != null)
-                  ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => StaffOperationPage(roomId: _currentRoom!.id),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1976D2).withOpacity(0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.work,
+                            color: Color(0xFF1976D2),
+                            size: 24,
+                          ),
                         ),
-                      );
-                    },
-                    icon: const Icon(Icons.play_circle_fill),
-                    label: const Text("Start Today's Operation"),
-                  ),
-              ],
-            ),
-          ),
-
-          // Pending tokens
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              'Pending Tokens (${_pendingTokens.length})',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-          ),
-          Expanded(
-            child: _pendingTokens.isEmpty
-                ? const Center(child: Text('No pending tokens'))
-                : ListView.builder(
-                    itemCount: _pendingTokens.length,
-                    itemBuilder: (context, index) {
-                      final token = _pendingTokens[index];
-                      return Card(
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: ListTile(
-                          title: Text('Token #${token.tokenNumber}'),
-                          subtitle: Text('Created: ${_formatDateTime(token.createdAt)}'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              IconButton(
-                                icon: const Icon(Icons.swap_horiz, color: Colors.orange),
-                                onPressed: () => _transferToken(token),
-                                tooltip: 'Transfer',
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.cancel, color: Colors.red),
-                                onPressed: () => _rejectToken(token),
-                                tooltip: 'Reject',
-                              ),
-                              ElevatedButton(
-                                onPressed: () => _processToken(token),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.green,
+                              Text(
+                                _currentRoom?.name ?? 'Unknown Room',
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1976D2),
                                 ),
-                                child: const Text('Process'),
+                              ),
+                              Text(
+                                'Stage: ${_currentStage?.name ?? 'Unknown'}',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.grey.shade600,
+                                ),
                               ),
                             ],
                           ),
                         ),
-                      );
-                    },
-                  ),
-          ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: _operationStarted ? Colors.green : Colors.orange,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            _operationStarted ? 'ACTIVE' : 'INACTIVE',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildStatCard(
+                            'Pending',
+                            '${_pendingTokens.length}',
+                            Icons.pending,
+                            Colors.orange,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _buildStatCard(
+                            'Completed',
+                            '${_completedTokens.length}',
+                            Icons.check_circle,
+                            Colors.green,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _buildStatCard(
+                            'Total',
+                            '${_pendingTokens.length + _completedTokens.length}',
+                            Icons.confirmation_number,
+                            Colors.blue,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
 
-          // Completed tokens
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              'Recently Completed (${_completedTokens.length})',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              // 🚀 Action Buttons
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const StaffOperationPage()),
+                          );
+                        },
+                        icon: Icon(_operationStarted ? Icons.stop : Icons.play_arrow),
+                        label: Text(_operationStarted ? 'Stop Operation' : 'Start Operation'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _operationStarted ? Colors.red : Colors.green,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _loadTokens,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Refresh'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          side: const BorderSide(color: Color(0xFF1976D2)),
+                          foregroundColor: const Color(0xFF1976D2),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // 📋 Pending Tokens Section
+              Expanded(
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.1),
+                        blurRadius: 10,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Row(
+                          children: [
+                            Icon(Icons.pending, color: Colors.orange.shade600),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Pending Tokens (${_pendingTokens.length})',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.orange.shade700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: _pendingTokens.isEmpty
+                            ? Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.check_circle_outline,
+                                      size: 64,
+                                      color: Colors.grey.shade400,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      'No pending tokens',
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        color: Colors.grey.shade600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'All tokens have been processed!',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: Colors.grey.shade500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                itemCount: _pendingTokens.length,
+                                itemBuilder: (context, index) {
+                                  final token = _pendingTokens[index];
+                                  return _buildTokenCard(token, index);
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatCard(String label, String value, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 24),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: color,
             ),
           ),
-          Expanded(
-            child: _completedTokens.isEmpty
-                ? const Center(child: Text('No completed tokens'))
-                : ListView.builder(
-                    itemCount: _completedTokens.length,
-                    itemBuilder: (context, index) {
-                      final token = _completedTokens[index];
-                      return Card(
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        color: Colors.grey.shade100,
-                        child: ListTile(
-                          title: Text('Token #${token.tokenNumber}'),
-                          subtitle: Text(
-                              'Completed: ${_formatDateTime(token.updatedAt)}'),
-                        ),
-                      );
-                    },
-                  ),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: color.withOpacity(0.8),
+            ),
           ),
         ],
       ),
     );
   }
 
-  String _formatDateTime(DateTime? dateTime) {
-    if (dateTime == null) return 'Unknown';
-    return '${dateTime.day}/${dateTime.month}/${dateTime.year} ${dateTime.hour}:${dateTime.minute}';
+  Widget _buildTokenCard(Token token, int index) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '${index + 1}',
+                    style: TextStyle(
+                      color: Colors.blue.shade700,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Token #${token.tokenNumber}',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Service: ${token.serviceName ?? 'Unknown'}',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                      if (token.createdAt != null)
+                        Text(
+                          'Created: ${_formatDateTime(token.createdAt!)}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade500,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _transferToken(token),
+                    icon: const Icon(Icons.swap_horiz, size: 18),
+                    label: const Text('Transfer'),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Colors.orange),
+                      foregroundColor: Colors.orange,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _rejectToken(token),
+                    icon: const Icon(Icons.cancel, size: 18),
+                    label: const Text('Reject'),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Colors.red),
+                      foregroundColor: Colors.red,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _processToken(token),
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text('Process'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatDateTime(DateTime dateTime) {
+    return '${dateTime.day}/${dateTime.month}/${dateTime.year} ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
   }
 }
 

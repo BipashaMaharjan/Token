@@ -10,21 +10,83 @@ class StaffService {
   // Get current staff assignment
   Future<Map<String, dynamic>> getStaffAssignment(String staffId) async {
     try {
-      final response = await _supabase
+      print('Getting staff assignment for: $staffId');
+      
+      // First get the staff assignment - handle multiple assignments
+      var assignmentResponse = await _supabase
           .from('staff_assignments')
-          .select('*, rooms(*), stages(*)')
+          .select()
           .eq('staff_id', staffId)
           .eq('is_active', true)
-          .single();
+          .order('created_at', ascending: false) // Get the most recent one
+          .limit(1)
+          .maybeSingle();
+
+      print('Assignment response: $assignmentResponse');
+
+      if (assignmentResponse == null) {
+        // If no assignment found, create one automatically
+        print('No assignment found, creating automatic assignment...');
+        await createStaffAssignment(staffId);
+        
+        // Try to get the assignment again
+        final newAssignment = await _supabase
+            .from('staff_assignments')
+            .select()
+            .eq('staff_id', staffId)
+            .eq('is_active', true)
+            .maybeSingle();
+            
+        if (newAssignment == null) {
+          throw Exception('Failed to create staff assignment');
+        }
+        
+        assignmentResponse = newAssignment;
+      }
+
+      // Validate required fields
+      if (assignmentResponse!['room_id'] == null || assignmentResponse!['stage_id'] == null) {
+        throw Exception('Invalid assignment data: missing room_id or stage_id');
+      }
+
+      final roomId = assignmentResponse!['room_id'] as int;
+      final stageId = assignmentResponse!['stage_id'] as int;
+
+      print('Room ID: $roomId, Stage ID: $stageId');
+
+      // Get room data separately
+      final roomResponse = await _supabase
+          .from('rooms')
+          .select()
+          .eq('id', roomId)
+          .maybeSingle();
+
+      // Get stage data separately
+      final stageResponse = await _supabase
+          .from('stages')
+          .select()
+          .eq('id', stageId)
+          .maybeSingle();
+
+      print('Room data: $roomResponse');
+      print('Stage data: $stageResponse');
+
+      // Validate room and stage data
+      if (roomResponse == null) {
+        throw Exception('Room not found: $roomId');
+      }
+      if (stageResponse == null) {
+        throw Exception('Stage not found: $stageId');
+      }
 
       return {
-        'assignment': StaffAssignment.fromJson(response),
-        'room': Room.fromJson(response['rooms']),
-        'stage': Stage.fromJson(response['stages']),
+        'assignment': StaffAssignment.fromJson(assignmentResponse!),
+        'room': Room.fromJson(roomResponse),
+        'stage': Stage.fromJson(stageResponse),
       };
     } catch (error) {
       print('Error getting staff assignment: $error');
-      throw Exception('Failed to get staff assignment');
+      throw Exception('Failed to get staff assignment: $error');
     }
   }
 
@@ -238,36 +300,41 @@ class StaffService {
     }
   }
 
-  // Create automatic staff assignment
+  // Create staff assignment
   Future<void> createStaffAssignment(String staffId) async {
     try {
-      // Get the first available room and stage
-      final roomsResponse = await _supabase
-          .from('rooms')
-          .select()
-          .limit(1)
-          .single();
+      print('Creating staff assignment for: $staffId');
       
-      final stagesResponse = await _supabase
-          .from('stages')
-          .select()
-          .eq('room_id', roomsResponse['id'])
-          .limit(1)
-          .single();
+      // Get the first available room and stage
+      final rooms = await getAllRooms();
+      if (rooms.isEmpty) {
+        throw Exception('No rooms available');
+      }
 
-      // Create staff assignment
+      final firstRoom = rooms.first;
+      print('Using room: ${firstRoom.name} (ID: ${firstRoom.id})');
+      
+      final stages = await getStagesForRoom(firstRoom.id);
+      if (stages.isEmpty) {
+        throw Exception('No stages available for room ${firstRoom.name}');
+      }
+
+      final firstStage = stages.first;
+      print('Using stage: ${firstStage.name} (ID: ${firstStage.id})');
+
+      // Create new assignment
       await _supabase.from('staff_assignments').insert({
         'staff_id': staffId,
-        'room_id': roomsResponse['id'],
-        'stage_id': stagesResponse['id'],
+        'room_id': firstRoom.id,
+        'stage_id': firstStage.id,
         'is_active': true,
-        'assignment_date': DateTime.now().toIso8601String().split('T')[0],
+        'created_at': DateTime.now().toIso8601String(),
       });
 
       print('Staff assignment created successfully');
     } catch (error) {
       print('Error creating staff assignment: $error');
-      // Don't throw error - assignment can be created later
+      throw Exception('Failed to create staff assignment: $error');
     }
   }
 }

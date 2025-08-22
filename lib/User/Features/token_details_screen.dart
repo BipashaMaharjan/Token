@@ -135,7 +135,7 @@ class _TokenDetailsScreenState extends State<TokenDetailsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('From: ${item['from_status']} → To: ${item['to_status']}'),
-                        Text('Time: ${_formatDate(DateTime.parse(item['timestamp']))}'),
+                        Text('Time: ${_formatDate(DateTime.parse(item['timestamp'] ?? DateTime.now().toIso8601String()))}'),
                       ],
                     ),
                     isThreeLine: true,
