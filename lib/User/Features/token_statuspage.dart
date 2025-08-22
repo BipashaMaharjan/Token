@@ -150,6 +150,330 @@ class _TokenStatusPageState extends State<TokenStatusPage> {
     }
   }
 
+  // Calculate current position in queue
+  Future<int> getCurrentPosition() async {
+    try {
+      final int? roomId = tokenData?['current_room_id'];
+      final int? stageId = tokenData?['current_stage_id'];
+      final int tokenNumber = tokenData?['token_number'] ?? 0;
+
+      if (roomId == null || stageId == null) return 0;
+
+      // Count tokens ahead in the same room/stage with status 'waiting'
+      final response = await supabase
+          .from('tokens')
+          .select('token_number')
+          .eq('current_room_id', roomId)
+          .eq('current_stage_id', stageId)
+          .eq('status', 'waiting')
+          .lt('token_number', tokenNumber);
+
+      return (response as List).length;
+    } catch (e) {
+      print('Error calculating position: $e');
+      return 0;
+    }
+  }
+
+  // Postpone token functionality
+  Future<void> postponeToken() async {
+    try {
+      // Show confirmation dialog
+      final bool? confirm = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext context) {
+          return AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.schedule, color: Colors.orange),
+                const SizedBox(width: 8),
+                const Text('Postpone Token'),
+              ],
+            ),
+            content: const Text(
+              'Are you sure you want to postpone this token? '
+              'It will be moved to the end of the queue.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.orange,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Postpone'),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (confirm != true) return;
+
+      // Show loading
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(child: CircularProgressIndicator()),
+      );
+
+      try {
+        // Get the current room and stage
+        final int? roomId = tokenData!['current_room_id'];
+        final int? stageId = tokenData!['current_stage_id'];
+
+        if (roomId != null && stageId != null) {
+          // Find the last position in the queue for this room/stage
+          final lastTokenResponse = await supabase
+              .from('tokens')
+              .select('position')
+              .eq('current_room_id', roomId)
+              .eq('current_stage_id', stageId)
+              .eq('status', 'waiting')
+              .order('position', ascending: false)
+              .limit(1)
+              .maybeSingle();
+
+          final int newPosition = (lastTokenResponse?['position'] ?? 0) + 1;
+
+          // Update token status and position (only if position column exists)
+          try {
+            await supabase
+                .from('tokens')
+                .update({
+                  'status': 'waiting', // Keep as waiting but at end of queue
+                  'position': newPosition,
+                })
+                .eq('id', widget.tokenId);
+          } catch (positionError) {
+            // If position column doesn't exist, just update status
+            print('Position column not available, updating status only: $positionError');
+            await supabase
+                .from('tokens')
+                .update({
+                  'status': 'waiting',
+                })
+                .eq('id', widget.tokenId);
+          }
+        } else {
+          // If no room/stage info, just update status
+          await supabase
+              .from('tokens')
+              .update({
+                'status': 'postponed',
+                // Remove updated_at if column doesn't exist
+                // 'updated_at': DateTime.now().toIso8601String(),
+              })
+              .eq('id', widget.tokenId);
+        }
+
+        // Try to record in token history (optional)
+        try {
+          await supabase.from('token_history').insert({
+            'token_id': widget.tokenId,
+            'action': 'postpone',
+            'from_status': tokenData!['status'],
+            'to_status': 'waiting',
+            'performed_by': supabase.auth.currentUser?.id,
+            'timestamp': DateTime.now().toIso8601String(),
+          });
+        } catch (historyError) {
+          print('Warning: Could not record token history: $historyError');
+          // Continue even if history recording fails
+        }
+
+        // Close loading dialog
+        Navigator.of(context).pop();
+
+        // Show success message
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Token postponed successfully! It has been moved to the end of the queue.'),
+            backgroundColor: Colors.orange.shade700,
+            action: SnackBarAction(
+              label: 'OK',
+              textColor: Colors.white,
+              onPressed: () {},
+            ),
+          ),
+        );
+
+        // Refresh token data
+        await fetchTokenData();
+
+      } catch (dbError) {
+        // Close loading dialog
+        Navigator.of(context).pop();
+        
+        // Show specific database error
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Database error: $dbError'),
+            backgroundColor: Colors.red.shade700,
+            action: SnackBarAction(
+              label: 'OK',
+              textColor: Colors.white,
+              onPressed: () {},
+            ),
+          ),
+        );
+      }
+
+    } catch (e) {
+      // Close loading dialog if open
+      if (Navigator.canPop(context)) {
+        Navigator.of(context).pop();
+      }
+      
+      // Show error message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error postponing token: $e'),
+          backgroundColor: Colors.red.shade700,
+          action: SnackBarAction(
+            label: 'OK',
+            textColor: Colors.white,
+            onPressed: () {},
+          ),
+        ),
+      );
+    }
+  }
+
+  // Cancel token functionality
+  Future<void> cancelToken() async {
+    try {
+      // Show confirmation dialog
+      final bool? confirm = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext context) {
+          return AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.cancel, color: Colors.red),
+                const SizedBox(width: 8),
+                const Text('Cancel Token'),
+              ],
+            ),
+            content: const Text(
+              'Are you sure you want to cancel this token? '
+              'This action cannot be undone.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Keep Token'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Cancel Token'),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (confirm != true) return;
+
+      // Show loading
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(child: CircularProgressIndicator()),
+      );
+
+      try {
+        // Update token status to cancelled
+        await supabase
+            .from('tokens')
+            .update({
+              'status': 'cancelled',
+              // Remove updated_at if column doesn't exist
+              // 'updated_at': DateTime.now().toIso8601String(),
+            })
+            .eq('id', widget.tokenId);
+
+        // Try to record in token history (optional)
+        try {
+          await supabase.from('token_history').insert({
+            'token_id': widget.tokenId,
+            'action': 'cancel',
+            'from_status': tokenData!['status'],
+            'to_status': 'cancelled',
+            'performed_by': supabase.auth.currentUser?.id,
+            'timestamp': DateTime.now().toIso8601String(),
+          });
+        } catch (historyError) {
+          print('Warning: Could not record token history: $historyError');
+          // Continue even if history recording fails
+        }
+
+        // Close loading dialog
+        Navigator.of(context).pop();
+
+        // Show success message
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Token cancelled successfully!'),
+            backgroundColor: Colors.red.shade700,
+            action: SnackBarAction(
+              label: 'OK',
+              textColor: Colors.white,
+              onPressed: () {},
+            ),
+          ),
+        );
+
+        // Refresh token data
+        await fetchTokenData();
+
+      } catch (dbError) {
+        // Close loading dialog
+        Navigator.of(context).pop();
+        
+        // Show specific database error
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Database error: $dbError'),
+            backgroundColor: Colors.red.shade700,
+            action: SnackBarAction(
+              label: 'OK',
+              textColor: Colors.white,
+              onPressed: () {},
+            ),
+          ),
+        );
+      }
+
+    } catch (e) {
+      // Close loading dialog if open
+      if (Navigator.canPop(context)) {
+        Navigator.of(context).pop();
+      }
+      
+      // Show error message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error cancelling token: $e'),
+          backgroundColor: Colors.red.shade700,
+          action: SnackBarAction(
+            label: 'OK',
+            textColor: Colors.white,
+            onPressed: () {},
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
@@ -355,7 +679,16 @@ class _TokenStatusPageState extends State<TokenStatusPage> {
                       ),
                       const SizedBox(height: 16),
                       if (operationStarted) ...[
-                        _buildQueueInfo(Icons.people, 'Position in Queue', '${tokenData!['position'] ?? 'N/A'}'),
+                        FutureBuilder<int>(
+                          future: getCurrentPosition(),
+                          builder: (context, snapshot) {
+                            if (snapshot.connectionState == ConnectionState.waiting) {
+                              return _buildQueueInfo(Icons.people, 'Position in Queue', 'Calculating...');
+                            }
+                            final position = snapshot.data ?? 0;
+                            return _buildQueueInfo(Icons.people, 'Position in Queue', '${position + 1}');
+                          },
+                        ),
                         const SizedBox(height: 8),
                         _buildQueueInfo(Icons.timer, 'Estimated Wait', '${tokenData!['estimated_time'] ?? 'N/A'} minutes'),
                       ] else ...[
@@ -387,48 +720,91 @@ class _TokenStatusPageState extends State<TokenStatusPage> {
                   ),
                 ),
                 
-                const SizedBox(height: 20),
-                
                 // 🔄 Action Buttons
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          // TODO: Implement postpone functionality
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Postpone functionality coming soon')),
-                          );
-                        },
-                        icon: const Icon(Icons.schedule),
-                        label: const Text('Postpone'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          side: const BorderSide(color: Colors.orange),
-                          foregroundColor: Colors.orange,
+                if (status == 'waiting' || status == 'processing') ...[
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: status == 'waiting' ? postponeToken : null,
+                          icon: const Icon(Icons.schedule),
+                          label: Text(status == 'waiting' ? 'Postpone' : 'Cannot Postpone'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            side: BorderSide(
+                              color: status == 'waiting' ? Colors.orange : Colors.grey,
+                            ),
+                            foregroundColor: status == 'waiting' ? Colors.orange : Colors.grey,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          // TODO: Implement cancel functionality
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Cancel functionality coming soon')),
-                          );
-                        },
-                        icon: const Icon(Icons.cancel),
-                        label: const Text('Cancel'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.red,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: cancelToken,
+                          icon: const Icon(Icons.cancel),
+                          label: const Text('Cancel'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                          ),
                         ),
                       ),
+                    ],
+                  ),
+                ] else if (status == 'postponed') ...[
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.orange),
                     ),
-                  ],
-                ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline, color: Colors.orange.shade700),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'This token has been postponed and moved to the end of the queue.',
+                            style: TextStyle(
+                              color: Colors.orange.shade700,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else if (status == 'cancelled') ...[
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.red),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline, color: Colors.red.shade700),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'This token has been cancelled and is no longer active.',
+                            style: TextStyle(
+                              color: Colors.red.shade700,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
