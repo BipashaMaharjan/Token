@@ -162,13 +162,10 @@ class StaffService {
       await _supabase.from('token_history').insert({
         'token_id': token.id,
         'action': 'process',
-        'from_status': token.status,
-        'to_status': updatedToken.status,
         'from_stage_id': token.currentStageId,
         'to_stage_id': nextStageId,
         'from_room_id': token.currentRoomId,
         'to_room_id': nextRoomId,
-        'performed_by': staffId,
       });
 
       // Create notification for user
@@ -205,14 +202,9 @@ class StaffService {
       await _supabase.from('token_history').insert({
         'token_id': token.id,
         'action': 'reject',
-        'from_status': token.status,
-        'to_status': 'rejected',
-        'from_stage_id': token.currentStageId,
-        'to_stage_id': token.currentStageId,
-        'from_room_id': token.currentRoomId,
-        'to_room_id': token.currentRoomId,
-        'performed_by': staffId,
-        'notes': reason,
+        'stage_id': token.currentStageId,
+        'room_id': token.currentRoomId,
+        'reason': reason,
       });
 
       // Create notification for user
@@ -247,13 +239,10 @@ class StaffService {
       await _supabase.from('token_history').insert({
         'token_id': token.id,
         'action': 'transfer',
-        'from_status': token.status,
-        'to_status': token.status,
         'from_stage_id': token.currentStageId,
         'to_stage_id': targetStageId,
         'from_room_id': token.currentRoomId,
         'to_room_id': targetRoomId,
-        'performed_by': staffId,
       });
 
       // Create notification for user

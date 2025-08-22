@@ -48,37 +48,24 @@ class _StaffOperationPageState extends State<StaffOperationPage> {
 
       final today = DateTime.now().toIso8601String().substring(0, 10);
 
-      // Try to get operation status, handle missing columns gracefully
-      try {
-        final operationResponse = await supabase
-            .from('operations')
-            .select('started, start_time')
-            .eq('room_id', roomId)
-            .eq('date', today)
-            .maybeSingle();
+      final operationResponse = await supabase
+          .from('operations')
+          .select('started, start_time')
+          .eq('room_id', roomId)
+          .eq('date', today)
+          .maybeSingle();
 
-        print('Fetched operation: $operationResponse');
+      print('Fetched operation: $operationResponse');
 
-        setState(() {
-          operationStarted = operationResponse?['started'] ?? false;
-          startTime = operationResponse?['start_time'] != null 
-              ? DateTime.parse(operationResponse!['start_time'])
-              : null;
-          currentRoomName = roomResponse?['name'];
-          currentStageName = stageResponse?['name'];
-          isLoading = false;
-        });
-      } catch (e) {
-        print('Operations table error (missing columns): $e');
-        // If operations table has issues, just set default values
-        setState(() {
-          operationStarted = false;
-          startTime = null;
-          currentRoomName = roomResponse?['name'];
-          currentStageName = stageResponse?['name'];
-          isLoading = false;
-        });
-      }
+      setState(() {
+        operationStarted = operationResponse?['started'] ?? false;
+        startTime = operationResponse?['start_time'] != null 
+            ? DateTime.parse(operationResponse!['start_time'])
+            : null;
+        currentRoomName = roomResponse?['name'];
+        currentStageName = stageResponse?['name'];
+        isLoading = false;
+      });
     } catch (error) {
       print('Error checking operation status: $error');
       setState(() => isLoading = false);
@@ -108,66 +95,49 @@ class _StaffOperationPageState extends State<StaffOperationPage> {
       final roomId = assignmentResponse['room_id'];
       final today = DateTime.now().toIso8601String();
 
-      // Try to create/update operation, handle missing columns gracefully
-      try {
-        // Check if operation already exists
-        final existing = await supabase
+      // Check if operation already exists
+      final existing = await supabase
+          .from('operations')
+          .select()
+          .eq('room_id', roomId)
+          .eq('date', today.substring(0, 10))
+          .maybeSingle();
+
+      if (existing != null) {
+        // Update existing
+        await supabase
             .from('operations')
-            .select()
+            .update({
+              'started': true, 
+              'start_time': today,
+              'updated_at': today,
+            })
             .eq('room_id', roomId)
-            .eq('date', today.substring(0, 10))
-            .maybeSingle();
-
-        if (existing != null) {
-          // Update existing - only update columns that exist
-          await supabase
-              .from('operations')
-              .update({
-                'started': true,
-                'start_time': today,
-              })
-              .eq('room_id', roomId)
-              .eq('date', today.substring(0, 10));
-        } else {
-          // Insert new - only insert columns that exist
-          await supabase.from('operations').insert({
-            'room_id': roomId,
-            'date': today.substring(0, 10),
-            'started': true,
-            'start_time': today,
-          });
-        }
-
-        setState(() {
-          operationStarted = true;
-          startTime = DateTime.now();
-          isLoading = false;
+            .eq('date', today.substring(0, 10));
+      } else {
+        // Insert new
+        await supabase.from('operations').insert({
+          'room_id': roomId,
+          'date': today.substring(0, 10),
+          'started': true,
+          'start_time': today,
+          'created_at': today,
         });
-
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Operation started successfully!'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      } catch (e) {
-        print('Operations table error (missing columns): $e');
-        // If operations table has issues, just show success message
-        setState(() {
-          operationStarted = true;
-          startTime = DateTime.now();
-          isLoading = false;
-        });
-
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Operation started (database update failed)'),
-            backgroundColor: Colors.orange,
-          ),
-        );
       }
+
+      setState(() {
+        operationStarted = true;
+        startTime = DateTime.now();
+        isLoading = false;
+      });
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Operation started successfully!'),
+          backgroundColor: Colors.green,
+        ),
+      );
     } catch (error) {
       print('Error starting operation: $error');
       setState(() => isLoading = false);
@@ -200,48 +170,30 @@ class _StaffOperationPageState extends State<StaffOperationPage> {
       final roomId = assignmentResponse['room_id'];
       final today = DateTime.now().toIso8601String();
 
-      // Try to update operation, handle missing columns gracefully
-      try {
-        // Update operation to stopped - only update columns that exist
-        await supabase
-            .from('operations')
-            .update({
-              'started': false,
-              'end_time': today,
-            })
-            .eq('room_id', roomId)
-            .eq('date', today.substring(0, 10));
+      // Update operation to stopped
+      await supabase
+          .from('operations')
+          .update({
+            'started': false,
+            'end_time': today,
+            'updated_at': today,
+          })
+          .eq('room_id', roomId)
+          .eq('date', today.substring(0, 10));
 
-        setState(() {
-          operationStarted = false;
-          startTime = null;
-          isLoading = false;
-        });
+      setState(() {
+        operationStarted = false;
+        startTime = null;
+        isLoading = false;
+      });
 
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Operation stopped successfully!'),
-            backgroundColor: Colors.orange,
-          ),
-        );
-      } catch (e) {
-        print('Operations table error (missing columns): $e');
-        // If operations table has issues, just show success message
-        setState(() {
-          operationStarted = false;
-          startTime = null;
-          isLoading = false;
-        });
-
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Operation stopped (database update failed)'),
-            backgroundColor: Colors.orange,
-          ),
-        );
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Operation stopped successfully!'),
+          backgroundColor: Colors.orange,
+        ),
+      );
     } catch (error) {
       print('Error stopping operation: $error');
       setState(() => isLoading = false);
