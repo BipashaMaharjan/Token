@@ -95,6 +95,32 @@ class _StaffOperationPageState extends State<StaffOperationPage> {
       final roomId = assignmentResponse['room_id'];
       final today = DateTime.now().toIso8601String();
 
+      // Get service details for average time calculation
+      final roomResponse = await supabase
+          .from('rooms')
+          .select('*, services!inner(*)')
+          .eq('id', roomId)
+          .single();
+      
+      final averageTimePerToken = roomResponse['services']['average_time_per_token'] ?? 5;
+
+      // Get all waiting tokens in the room
+      final tokens = await supabase
+          .from('tokens')
+          .select()
+          .eq('current_room_id', roomId)
+          .eq('status', 'waiting')
+          .order('token_number');
+
+      // Update estimated time for each token
+      for (var i = 0; i < tokens.length; i++) {
+        final estimatedTime = (i + 1) * averageTimePerToken;
+        await supabase
+            .from('tokens')
+            .update({'estimated_time': estimatedTime})
+            .eq('id', tokens[i]['id']);
+      }
+
       // Check if operation already exists
       final existing = await supabase
           .from('operations')
@@ -138,6 +164,7 @@ class _StaffOperationPageState extends State<StaffOperationPage> {
           backgroundColor: Colors.green,
         ),
       );
+      Navigator.pop(context, true);
     } catch (error) {
       print('Error starting operation: $error');
       setState(() => isLoading = false);
@@ -194,6 +221,7 @@ class _StaffOperationPageState extends State<StaffOperationPage> {
           backgroundColor: Colors.orange,
         ),
       );
+      Navigator.pop(context, true);
     } catch (error) {
       print('Error stopping operation: $error');
       setState(() => isLoading = false);

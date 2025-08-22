@@ -460,11 +460,15 @@ class _StaffDashboardState extends State<StaffDashboard> {
                   children: [
                     Expanded(
                       child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
+                        onPressed: () async {
+                          final result = await Navigator.push(
                             context,
                             MaterialPageRoute(builder: (_) => const StaffOperationPage()),
                           );
+                          if (result == true) {
+                            await _checkOperationStatus();
+                            await _loadTokens();
+                          }
                         },
                         icon: Icon(_operationStarted ? Icons.stop : Icons.play_arrow),
                         label: Text(_operationStarted ? 'Stop Operation' : 'Start Operation'),
