@@ -6,6 +6,7 @@ import 'package:line_status/User/Features/signup.dart';
 import 'package:line_status/User/Features/dashboard.dart';
 import 'package:line_status/staff/Features/staff_dashboard.dart';
 import 'package:line_status/User/Features/token_booking.dart';
+import 'package:line_status/User/Features/token_statuspage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
  Future<void> main() async {
@@ -40,6 +41,7 @@ class MyApp extends StatelessWidget {
         '/signup': (context) => const SignupScreen(),
         '/user/dashboard': (context) => const UserDashboard(),
         '/staff/dashboard': (context) => const StaffDashboard(),
+        '/token/booking': (context) => const TokenBookingScreen(),
       },
     );
   }

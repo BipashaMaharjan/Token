@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:line_status/services/token_service.dart';
-import 'package:line_status/User/Features/show_token.dart';
 import 'package:line_status/User/Features/token_booking.dart';
+import 'package:line_status/User/Features/show_token.dart';
 import 'package:line_status/models/token.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:line_status/User/Features/token_statuspage.dart';
 
 class UserDashboard extends StatefulWidget {
   const UserDashboard({super.key});
@@ -116,117 +117,244 @@ class _UserDashboardState extends State<UserDashboard> {
       body: Container(
         color: const Color(0xFFF0F4FF),
         padding: const EdgeInsets.all(20),
-        child: isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Welcome to Line ko Status!', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF0D47A1))),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Manage your driving license token bookings easily.',
-                    style: TextStyle(fontSize: 16, color: Colors.black87),
-                  ),
-                  const SizedBox(height: 30),
+        child: SingleChildScrollView(
+          child: isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Welcome to Line ko Status!', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF0D47A1))),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Manage your driving license token bookings easily.',
+                      style: TextStyle(fontSize: 16, color: Colors.black87),
+                    ),
+                    const SizedBox(height: 30),
 
-                  // 🔔 Live Token Status
-                  if (userToken != null)
-                    Card(
-                      elevation: 3,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      margin: const EdgeInsets.only(bottom: 20),
-                      child: Padding(
+                    // 🔔 Live Token Status
+                    if (userToken != null)
+                      Card(
+                        elevation: 3,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        margin: const EdgeInsets.only(bottom: 20),
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.confirmation_number,
+                                    color: Colors.blue.shade600,
+                                    size: 28,
+                                  ),
+                                  SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Token #${userToken!.tokenNumber}',
+                                          style: TextStyle(
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.blue.shade700,
+                                          ),
+                                        ),
+                                        Text(
+                                          userToken!.serviceName ?? 'Service',
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            color: Colors.grey.shade600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: _getStatusColor(userToken!.status).withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: _getStatusColor(userToken!.status),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      userToken!.status.toUpperCase(),
+                                      style: TextStyle(
+                                        color: _getStatusColor(userToken!.status),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _buildStatusInfo(
+                                      icon: Icons.people,
+                                      label: 'Position',
+                                      value: '${tokensAhead.length + 1}',
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _buildStatusInfo(
+                                      icon: Icons.schedule,
+                                      label: 'Booked',
+                                      value: userToken!.bookingDate != null 
+                                          ? '${userToken!.bookingDate!.day}/${userToken!.bookingDate!.month}'
+                                          : 'Today',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      icon: Icon(Icons.track_changes, size: 18),
+                                      label: Text('Track Status'),
+                                      onPressed: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => TokenStatusPage(tokenId: userToken!.id),
+                                          ),
+                                        );
+                                      },
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.blue.shade600,
+                                        foregroundColor: Colors.white,
+                                        padding: EdgeInsets.symmetric(vertical: 12),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(width: 12),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      icon: Icon(Icons.history, size: 18),
+                                      label: Text('View All'),
+                                      onPressed: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => const ShowTokensScreen(),
+                                          ),
+                                        );
+                                      },
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: Colors.blue.shade600,
+                                        side: BorderSide(color: Colors.blue.shade600),
+                                        padding: EdgeInsets.symmetric(vertical: 12),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Container(
                         padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        margin: const EdgeInsets.only(bottom: 20),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.orange.shade200),
+                        ),
+                        child: Row(
                           children: [
-                            const Text('Your Latest Token', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 8),
-                            Text('Token Number: ${userToken!.tokenNumber}', style: const TextStyle(fontSize: 16)),
-                            if (userToken!.serviceName != null)
-                              Text('Service: ${userToken!.serviceName}', style: const TextStyle(fontSize: 16)),
-                            Text('Status: ${userToken!.status}', style: TextStyle(
-                              fontSize: 16,
-                              color: userToken!.status == 'active' ? Colors.green : Colors.orange,
-                            )),
-                            if (userToken!.bookingDate != null)
-                              Text('Date: ${userToken!.bookingDate!.toLocal().toString().split(' ')[0]}', style: const TextStyle(fontSize: 16)),
-                            const SizedBox(height: 10),
-                            Text('Queue Position: ${tokensAhead.length + 1}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                            Icon(Icons.info_outline, color: Colors.orange.shade600, size: 24),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Ready to get started?',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.orange.shade700,
+                                    ),
+                                  ),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    'Book your first token to join the queue.',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: Colors.orange.shade600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                    )
-                  else
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      margin: const EdgeInsets.only(bottom: 20),
-                      decoration: BoxDecoration(
-                        color: Colors.red[50],
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.red.shade300),
-                      ),
-                      child: Row(
-                        children: const [
-                          Icon(Icons.warning, color: Colors.red),
-                          SizedBox(width: 10),
-                          Expanded(child: Text('No token found. Please book one to get started.')),
-                        ],
-                      ),
-                    ),
 
-                  // 📦 Dashboard Cards
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _dashboardCard(
-                        icon: Icons.add_box,
-                        label: 'Book Token',
-                        color: Colors.green,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const TokenBookingScreen()),
-                          );
-                        },
-                      ),
-                      _dashboardCard(
-                        icon: Icons.confirmation_number,
-                        label: 'Show Tokens',
-                        color: Colors.orange,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const ShowTokensScreen()),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _dashboardCard(
-                        icon: Icons.history,
-                        label: 'History',
-                        color: Colors.blue,
-                        onTap: () {
-                          Navigator.pushNamed(context, '/history');
-                        },
-                      ),
-                      _dashboardCard(
-                        icon: Icons.person,
-                        label: 'Profile',
-                        color: Colors.purple,
-                        onTap: () {
-                          Navigator.pushNamed(context, '/profile');
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    // 📦 Dashboard Cards
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _dashboardCard(
+                          icon: Icons.add_box,
+                          label: 'Book Token',
+                          color: Colors.green,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const TokenBookingScreen()),
+                            );
+                          },
+                        ),
+                        _dashboardCard(
+                          icon: Icons.confirmation_number,
+                          label: 'Show Tokens',
+                          color: Colors.orange,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const ShowTokensScreen()),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _dashboardCard(
+                          icon: Icons.history,
+                          label: 'History',
+                          color: Colors.blue,
+                          onTap: () {
+                            Navigator.pushNamed(context, '/history');
+                          },
+                        ),
+                        _dashboardCard(
+                          icon: Icons.person,
+                          label: 'Profile',
+                          color: Colors.purple,
+                          onTap: () {
+                            Navigator.pushNamed(context, '/profile');
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -267,6 +395,47 @@ class _UserDashboardState extends State<UserDashboard> {
           ),
         ),
       ),
+    );
+  }
+
+  Color _getStatusColor(String status) {
+    switch (status) {
+      case 'active':
+        return Colors.green;
+      case 'pending':
+        return Colors.orange;
+      case 'cancelled':
+        return Colors.red;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  Widget _buildStatusInfo({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Column(
+      children: [
+        Icon(icon, color: Colors.grey.shade600, size: 20),
+        SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey.shade800,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: Colors.grey.shade600,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -66,25 +66,77 @@ class _TokenBookingScreenState extends State<TokenBookingScreen> {
 
       final token = await _tokenService.bookToken(user.id, selectedServiceId!, selectedRoomId!);
 
+      // Get user profile data
+      final userProfile = await Supabase.instance.client
+          .from('users')
+          .select('full_name, email')
+          .eq('id', user.id)
+          .single();
+
+      // Get selected service and room names
+      final selectedServiceName = availableServices
+          .firstWhere((s) => s['id'] == selectedServiceId)['name'] as String;
+      final selectedRoomName = availableRooms
+          .firstWhere((r) => r['id'] == selectedRoomId)['name'] as String;
+
       // Use a local function to show the confirmation dialog
       void showConfirmationDialog() {
         if (!mounted) return;
         showDialog(
           context: context,
           builder: (_) => AlertDialog(
-            title: const Text('✅ Token Confirmed'),
+            title: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.green, size: 28),
+                SizedBox(width: 8),
+                Text('✅ Token Confirmed', style: TextStyle(color: Colors.green)),
+              ],
+            ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Service: ${token.serviceName ?? 'Selected'}'),
-                Text('Date: ${selectedDate.day}/${selectedDate.month}/${selectedDate.year}'),
-                Text('Token Number: ${token.tokenNumber}'),
+                _buildInfoRow('👤 Name', userProfile['full_name'] ?? 'N/A'),
+                _buildInfoRow('📧 Email', userProfile['email'] ?? 'N/A'),
+                _buildInfoRow('🏢 Service', selectedServiceName),
+                _buildInfoRow('🚪 Room', selectedRoomName),
+                _buildInfoRow('📅 Date', '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}'),
+                _buildInfoRow('🔢 Token Number', '${token.tokenNumber}'),
+                _buildInfoRow('⏰ Status', 'Waiting in Queue'),
+                SizedBox(height: 16),
+                Container(
+                  padding: EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.blue.shade200),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.info_outline, color: Colors.blue.shade700, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Your token is now in the queue. Staff will call you when ready.',
+                          style: TextStyle(
+                            color: Colors.blue.shade700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
             actions: [
               TextButton(
-                child: const Text('Track Status'),
+                child: Text('Close'),
+                onPressed: () => Navigator.pop(context),
+              ),
+              ElevatedButton.icon(
+                icon: Icon(Icons.track_changes),
+                label: Text('Track Status'),
                 onPressed: () {
                   Navigator.pop(context);
                   Navigator.push(
@@ -94,6 +146,10 @@ class _TokenBookingScreenState extends State<TokenBookingScreen> {
                     ),
                   );
                 },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue.shade600,
+                  foregroundColor: Colors.white,
+                ),
               ),
             ],
           ),
@@ -231,6 +287,38 @@ class _TokenBookingScreenState extends State<TokenBookingScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildInfoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4.0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 80,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: Colors.grey.shade700,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontWeight: FontWeight.w500,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
