@@ -34,13 +34,28 @@ class Token {
   });
 
   factory Token.fromMap(Map<String, dynamic> data) {
+    DateTime? parseBookingDate(dynamic date) {
+      if (date == null) return null;
+      if (date is DateTime) return date;
+      if (date is String) {
+        // Handle both date and datetime strings
+        if (date.contains('T')) {
+          return DateTime.parse(date);
+        } else {
+          // Handle date-only format (YYYY-MM-DD)
+          return DateTime.parse('${date}T00:00:00Z');
+        }
+      }
+      return null;
+    }
+
     return Token(
       id: data['id'] as String,
       status: (data['status'] ?? 'waiting') as String,
       tokenNumber: (data['token_number'] ?? 0) as int,
       serviceName: data['service_name'] as String?,
       serviceId: data['service_id'] as int?,
-      bookingDate: data['booking_date'] != null ? DateTime.parse(data['booking_date'] as String) : null,
+      bookingDate: parseBookingDate(data['booking_date']),
       createdAt: DateTime.parse(data['created_at'] as String),
       updatedAt: data['updated_at'] != null ? DateTime.parse(data['updated_at'] as String) : null,
       position: data['position'] as int?,

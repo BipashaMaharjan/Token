@@ -5,7 +5,6 @@ import 'package:line_status/models/room.dart';
 import 'package:line_status/services/auth_service.dart';
 import 'package:line_status/services/staff_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:line_status/staff/operation.dart';
 
 class StaffDashboard extends StatefulWidget {
   const StaffDashboard({super.key});
@@ -71,7 +70,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
       final today = DateTime.now().toIso8601String().substring(0, 10);
       final response = await Supabase.instance.client
           .from('operations')
-          .select('started')
+          .select('*')
           .eq('room_id', _currentRoom!.id)
           .eq('date', today)
           .maybeSingle();
@@ -81,6 +80,126 @@ class _StaffDashboardState extends State<StaffDashboard> {
       });
     } catch (e) {
       print('Error checking operation status: $e');
+    }
+  }
+
+  Future<void> _startOperation() async {
+    if (_currentRoom == null) return;
+    
+    setState(() => _isLoading = true);
+    
+    try {
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      
+      // Check if operation record exists for today
+      final existingOp = await Supabase.instance.client
+          .from('operations')
+          .select()
+          .eq('room_id', _currentRoom!.id)
+          .eq('date', today)
+          .maybeSingle();
+      
+      if (existingOp == null) {
+        // Create new operation record
+        await Supabase.instance.client
+            .from('operations')
+            .insert({
+              'room_id': _currentRoom!.id,
+              'date': today,
+              'started': true,
+              'start_time': DateTime.now().toIso8601String(),
+              'created_by': _staffId,
+            });
+      } else {
+        // Update existing operation
+        await Supabase.instance.client
+            .from('operations')
+            .update({
+              'started': true,
+              'start_time': DateTime.now().toIso8601String(),
+              'updated_by': _staffId,
+            })
+            .eq('id', existingOp['id']);
+      }
+      
+      setState(() {
+        _operationStarted = true;
+      });
+      
+      if (!mounted) return;
+      
+      // Show success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Operation started successfully'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      print('Error starting operation: $e');
+      if (!mounted) return;
+      
+      // Show error message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to start operation: ${e.toString()}'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+  
+  Future<void> _stopOperation() async {
+    if (_currentRoom == null || _staffId == null) return;
+    
+    setState(() => _isLoading = true);
+    
+    try {
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      
+      // Update operation status
+      await Supabase.instance.client
+          .from('operations')
+          .update({
+            'started': false,
+            'end_time': DateTime.now().toIso8601String(),
+            'updated_by': _staffId,
+          })
+          .eq('room_id', _currentRoom!.id)
+          .eq('date', today);
+      
+      if (!mounted) return;
+      
+      setState(() {
+        _operationStarted = false;
+      });
+      
+      // Show success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Operation stopped successfully'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      print('Error stopping operation: $e');
+      if (!mounted) return;
+      
+      // Show error message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to stop operation: ${e.toString()}'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -460,18 +579,29 @@ class _StaffDashboardState extends State<StaffDashboard> {
                   children: [
                     Expanded(
                       child: ElevatedButton.icon(
-                        onPressed: () async {
-                          final result = await Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const StaffOperationPage()),
-                          );
-                          if (result == true) {
-                            await _checkOperationStatus();
-                            await _loadTokens();
+                        onPressed: _isLoading ? null : () async {
+                          if (_operationStarted) {
+                            await _stopOperation();
+                          } else {
+                            await _startOperation();
                           }
+                          // Refresh the operation status and tokens
+                          await _checkOperationStatus();
+                          await _loadTokens();
                         },
-                        icon: Icon(_operationStarted ? Icons.stop : Icons.play_arrow),
-                        label: Text(_operationStarted ? 'Stop Operation' : 'Start Operation'),
+                        icon: _isLoading 
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Icon(_operationStarted ? Icons.stop : Icons.play_arrow),
+                        label: Text(_isLoading 
+                          ? 'Processing...' 
+                          : _operationStarted ? 'Stop Operation' : 'Start Operation'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _operationStarted ? Colors.red : Colors.green,
                           foregroundColor: Colors.white,

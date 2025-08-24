@@ -57,24 +57,84 @@ class TokenService {
   Future<bool> testDatabaseConnection() async {
     try {
       print('=== TESTING DATABASE CONNECTION ===');
+      bool allTestsPassed = true;
       
       // Test 1: Check if we can read from services
-      final services = await _supabase.from('services').select('id, name').limit(1);
-      print('✅ Services table accessible: ${services.length} rows');
+      try {
+        final services = await _supabase.from('services').select('id, name').limit(1);
+        print('✅ Services table accessible: ${services.length} rows');
+      } catch (e) {
+        print('❌ Error accessing services table: $e');
+        allTestsPassed = false;
+      }
       
       // Test 2: Check if we can read from stages
-      final stages = await _supabase.from('stages').select('id, name, service_id').limit(1);
-      print('✅ Stages table accessible: ${stages.length} rows');
+      try {
+        final stages = await _supabase.from('stages').select('id, name, service_id').limit(1);
+        print('✅ Stages table accessible: ${stages.length} rows');
+      } catch (e) {
+        print('❌ Error accessing stages table: $e');
+        allTestsPassed = false;
+      }
       
       // Test 3: Check if we can read from rooms
-      final rooms = await _supabase.from('rooms').select('id, name, service_id').limit(1);
-      print('✅ Rooms table accessible: ${rooms.length} rows');
+      try {
+        final rooms = await _supabase.from('rooms').select('id, name, service_id').limit(1);
+        print('✅ Rooms table accessible: ${rooms.length} rows');
+      } catch (e) {
+        print('❌ Error accessing rooms table: $e');
+        allTestsPassed = false;
+      }
       
-      print('=== DATABASE CONNECTION TEST PASSED ===');
-      return true;
+      // Test 4: Check tokens table
+      try {
+        // First check if we can query the tokens table
+        await _supabase.from('tokens').select('id').limit(1);
+        print('✅ Tokens table is accessible');
+        
+        // Verify required columns exist by trying to insert a test record
+        final testData = {
+          'user_id': 'test_user',
+          'service_id': 1,
+          'service_name': 'Test Service',
+          'current_room_id': 1,
+          'current_stage_id': 1,
+          'token_number': 9999,
+          'status': 'test',
+          'completed_stages': [],
+          'booking_date': DateTime.now().toIso8601String().split('T')[0],
+          'created_at': DateTime.now().toIso8601String(),
+          'updated_at': DateTime.now().toIso8601String(),
+        };
+        
+        try {
+          // Try to insert a test record
+          final result = await _supabase.from('tokens').insert(testData).select().single();
+          await _supabase.from('tokens').delete().eq('id', result['id']);
+          print('✅ Tokens table schema is valid');
+        } catch (e) {
+          print('❌ Error testing tokens table schema: $e');
+          allTestsPassed = false;
+        }
+        
+      } catch (e) {
+        print('❌ Error accessing tokens table: $e');
+        print('Please make sure the tokens table exists with the correct schema.');
+        allTestsPassed = false;
+      }
+      
+      if (allTestsPassed) {
+        print('=== DATABASE CONNECTION TEST PASSED ===');
+      } else {
+        print('=== DATABASE CONNECTION TEST COMPLETED WITH ERRORS ===');
+      }
+      
+      return allTestsPassed;
+      
     } catch (e) {
       print('=== DATABASE CONNECTION TEST FAILED ===');
       print('Error: $e');
+      print('Please check your Supabase connection and make sure the tables exist with the correct schema.');
       return false;
     }
   }
@@ -128,6 +188,8 @@ class TokenService {
           (a['stage_number'] as int) < (b['stage_number'] as int) ? a : b);
       
       print('Selected first stage: $firstStage');
+      
+      // No need for null check since Stage.id is non-nullable
       return Stage.fromJson(firstStage);
       
     } catch (error) {
@@ -138,19 +200,24 @@ class TokenService {
 
   // Book a new token
   Future<Token> bookToken(String userId, int serviceId, int roomId) async {
+    print('=== BOOKING TOKEN DEBUG START ===');
     try {
-      print('=== BOOKING TOKEN DEBUG ===');
-      print('User ID: $userId');
-      print('Service ID: $serviceId');
-      print('Room ID: $roomId');
+      print('1. Starting token booking process');
+      print('   - User ID: $userId');
+      print('   - Service ID: $serviceId');
+      print('   - Room ID: $roomId');
+      
+      if (userId.isEmpty) {
+        throw Exception('User ID is empty');
+      }
       
       // Get the first stage for this service
-      print('Getting first stage for service...');
+      print('2. Getting first stage for service...');
       final firstStage = await getFirstStageForService(serviceId);
-      print('First stage: ${firstStage.id}');
+      print('   - First stage ID: ${firstStage.id}');
       
       // Get service to capture name
-      print('Getting service details...');
+      print('3. Getting service details...');
       final serviceResp = await _supabase
           .from('services')
           .select()
@@ -162,11 +229,13 @@ class TokenService {
       }
       
       final String serviceName = (serviceResp['name'] ?? '') as String;
-      print('Service name: $serviceName');
+      print('   - Service name: $serviceName');
 
       // Get the next token number for today
-      print('Calculating token number...');
-      final dateStr = DateTime.now().toIso8601String().split('T')[0];
+      print('4. Calculating token number...');
+      final now = DateTime.now();
+      final dateStr = now.toIso8601String().split('T')[0];
+      print('   - Date string: $dateStr');
       final maxResp = await _supabase
           .from('tokens')
           .select('token_number')
@@ -191,21 +260,38 @@ class TokenService {
         'status': 'waiting',
         'completed_stages': [],
         'booking_date': dateStr,
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
       };
       
-      print('Token data: $tokenData');
-      print('Inserting into database...');
-
-      final response = await _supabase
-          .from('tokens')
-          .insert(tokenData)
-          .select()
-          .single();
-
-      print('Token created successfully: $response');
-      print('=== END BOOKING DEBUG ===');
+      print('5. Inserting token into database...');
+      print('   - Token data: $tokenData');
       
-      return Token.fromMap(response);
+      try {
+        final response = await _supabase
+            .from('tokens')
+            .insert(tokenData)
+            .select()
+            .single()
+            .timeout(const Duration(seconds: 10));
+            
+        if (response == null) {
+          throw Exception('Failed to create token: No response from server');
+        }
+            
+        print('6. Token created successfully!');
+        print('   - Response: $response');
+        
+        // Convert the response to a Token object and return it
+        final token = Token.fromMap(response);
+        print('   - Token ID: ${token.id}');
+        print('=== BOOKING COMPLETED SUCCESSFULLY ===');
+        return token;
+      } catch (e) {
+        print('6. ERROR inserting token: $e');
+        print('=== BOOKING FAILED ===');
+        rethrow;
+      }
     } catch (error) {
       print('=== BOOKING ERROR ===');
       print('Error type: ${error.runtimeType}');

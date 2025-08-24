@@ -32,6 +32,30 @@ class _BookTokenScreenState extends State<BookTokenScreen> {
     _loadServices();
   }
 
+  Future<void> _testDatabaseConnection() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final result = await _tokenService.testDatabaseConnection();
+      setState(() {
+        _errorMessage = result 
+            ? '✅ Database connection test passed!'
+            : '❌ Database connection test failed. Check console for details.';
+      });
+    } catch (e) {
+      setState(() {
+        _errorMessage = 'Error testing database: $e';
+      });
+    } finally {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
   Future<void> _loadServices() async {
     setState(() {
       _isLoading = true;
@@ -237,6 +261,15 @@ class _BookTokenScreenState extends State<BookTokenScreen> {
                               'Book Token',
                               style: TextStyle(fontSize: 16),
                             ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Debug button - can be removed in production
+                    OutlinedButton(
+                      onPressed: _testDatabaseConnection,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12.0),
+                      ),
+                      child: const Text('Test Database Connection', style: TextStyle(fontSize: 14)),
                     ),
                   ],
                 ],
